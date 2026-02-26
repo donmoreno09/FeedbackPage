@@ -1,0 +1,79 @@
+# docker-compose.yml — Defines and connects the multiple containers that make up the application.
+# Docker Compose reads this file and starts all services with a single 'docker-compose up' command.
+# Without Compose, you would have to manually start, link, and configure each container.
+
+# 'services' is the top-level key — lists all containers that Compose will manage.
+services:
+
+  # 'php' is the name we give this service (can be anything descriptive).
+  # This service runs the PHP + Apache web server.
+  php:
+
+    # 'build' tells Compose to build a custom image instead of pulling a pre-made one.
+    build:
+      context: .          # The build context is the current directory (project root).
+                          # Docker sends all files in '.' to the Docker daemon for the build.
+      dockerfile: Dockerfile  # The name of the file containing build instructions.
+
+    # 'ports' maps a port on your computer to a port inside the container.
+    # "8080:80" means: host port 8080 → container port 80
+    # Visit http://localhost:8080 in your browser to reach Apache inside the container.
+    ports:
+      - "8080:80"
+
+    # 'volumes' mounts a directory from the host into the container.
+    # ".:/var/www/html" means the project root on your machine is mirrored inside the container.
+    # Any file you edit locally is immediately reflected inside the container —
+    # no need to rebuild the image after every code change.
+    volumes:
+      - .:/var/www/html
+
+    # 'depends_on' tells Compose to start the 'db' service BEFORE the 'php' service.
+    # Note: this only controls start ORDER, not readiness — MySQL may still be initialising
+    # when PHP starts. The PDO connection handles this by catching connection errors.
+    depends_on:
+      - db
+
+  # 'db' is the name of the MySQL database service.
+  db:
+
+    # 'image' pulls a pre-built image from Docker Hub — no Dockerfile needed for MySQL.
+    # 'mysql:8.0' is the official MySQL 8.0 image.
+    image: mysql:8.0
+
+    # 'restart: always' means Docker automatically restarts this container if it crashes.
+    # Useful for databases that should always be available.
+    restart: always
+
+    # 'environment' sets environment variables inside the container.
+    # The MySQL Docker image reads these to configure itself on first start.
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword  # Password for the MySQL 'root' superuser account
+      MYSQL_DATABASE: feedback           # MySQL auto-creates this database on first boot
+      MYSQL_USER: xdonny                 # Creates this regular (non-root) user
+      MYSQL_PASSWORD: amethysthope       # Password for the xdonny user
+      # These values must match what's in the .env file so PHP can connect.
+
+    # Exposes MySQL's port 3306 to the host so you can connect with a GUI tool like TablePlus.
+    # Not required for the application to work (php container communicates internally).
+    ports:
+      - "3306:3306"
+
+    # Two volumes for this service:
+    volumes:
+      # Named volume: stores the actual database files persistently.
+      # Without this, all data would be lost every time the container stops.
+      # 'db_data' is defined at the bottom of this file.
+      - db_data:/var/lib/mysql
+
+      # Bind mount: copies init.sql from the host into the MySQL init directory.
+      # The official MySQL Docker image runs every .sql file in this directory
+      # when the database is created for the first time.
+      # This auto-creates the 'feedback' table without any manual setup.
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+
+# 'volumes' at the top level declares named volumes that Docker manages.
+# Named volumes persist on the host even when containers are stopped or removed.
+# 'docker-compose down -v' removes them (and all stored data).
+volumes:
+  db_data:  # The named volume used by the db service above
